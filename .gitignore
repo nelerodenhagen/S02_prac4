@@ -1,0 +1,23 @@
+# Original datasets
+/catalogo.csv
+/XVPCA.csv
+/XVPCA_small.csv
+
+# Executables
+/src/secuencial
+/src/secuencial_debug
+/src/paralelo
+/src/prodcons
+*.o
+*.dSYM/
+
+# Results and profiling
+/*.tsv
+callgrind.out*
+
+# Local settings
+.DS_Store
+.vscode/
+
+# Archives
+*.zip

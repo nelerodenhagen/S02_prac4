@@ -2,12 +2,18 @@
 
 ## 1. Description
 
-The sequential program analyzes air quality data and calculates the following statistics for each ID:
+This project analyzes air quality data and calculates the following statistics for each ID:
 
 - Minimum and maximum values, including their corresponding dates and hours.
 - Number of present and missing measurements.
 
-The measurement file is processed line by line without loading the entire dataset into memory. Results are generated in TSV format.
+Three versions are implemented:
+
+- **Sequential (secuencial):** Processes the measurement file line by line.
+- **Parallel (paralelo):** Multiple worker threads read and process blocks of lines using mutexes.
+- **Producer–Consumer (prodcons):** A producer reads blocks of lines and places them in a circular buffer. Consumer threads extract and process these blocks.
+
+The entire measurement file is not loaded into memory. All three versions generate results in TSV format.
 
 ## 2. Compilation
 
@@ -15,15 +21,41 @@ From the `src` directory:
 
     make
 
+To compile with debugging information:
+
+    make debug
+
 ## 3. Execution
 
-The program takes two arguments: the catalog file and the measurement file.
+### Sequential
 
     ./secuencial <catalog.csv> <measurements.csv>
 
 Example:
 
     ./secuencial ../catalogo.csv ../XVPCA_small.csv
+
+### Parallel
+
+    ./paralelo <catalog.csv> <measurements.csv> H N
+
+Example:
+
+    ./paralelo ../catalogo.csv ../XVPCA_small.csv 2 100
+
+### Producer–Consumer
+
+    ./prodcons <catalog.csv> <measurements.csv> H N B
+
+Example:
+
+    ./prodcons ../catalogo.csv ../XVPCA_small.csv 2 100 4
+
+### Parameters
+
+- H: Number of worker threads or consumer threads.
+- N: Maximum number of lines per block.
+- B: Circular buffer capacity in blocks.
 
 To save the results to a file:
 
@@ -33,13 +65,20 @@ To save the results to a file:
 
 | Command | Description |
 |---|---|
-| `make` | Compiles the program. |
-| `make small` | Processes the small dataset and generates `results_small.tsv`. |
-| `make full` | Processes the full dataset and generates `results_full.tsv`. |
+| `make` | Compiles all three programs. |
+| `make debug` | Recompiles the programs with debugging information. |
+| `make small` | Processes the small dataset with all three versions. |
+| `make full` | Processes the full dataset with all three versions. |
 | `make run` | Equivalent to `make small`. |
-| `make pretty` | Displays the small dataset results as an aligned table. |
-| `make test` | Runs the valid test case. |
-| `make clean` | Removes the executable. |
+| `make pretty` | Displays the sequential results as an aligned table. |
+| `make test` | Runs the valid test case with all three versions. |
+| `make clean` | Removes executables and object files. |
+
+The default parameters are H=2, N=100 and B=4.
+
+These parameters can be changed when running Makefile commands:
+
+    make test H=4 N=10 B=2
 
 For the default Makefile commands, the original CSV datasets must be located in the parent directory of `src`.
 
@@ -51,6 +90,16 @@ Run the valid test case:
 
     make test
 
-Additional test files can be passed directly to the executable.
+Additional test files can be passed directly to each executable.
 
-Invalid measurement rows are reported to `stderr` with the corresponding line number, and the program terminates with a non-zero exit code.
+The outputs of the three versions can be compared using `diff`.
+
+    diff <(./secuencial tests/catalogo_test.csv tests/valid.csv) \
+         <(./paralelo tests/catalogo_test.csv tests/valid.csv 2 10)
+
+    diff <(./secuencial tests/catalogo_test.csv tests/valid.csv) \
+         <(./prodcons tests/catalogo_test.csv tests/valid.csv 2 10 4)
+
+All three versions should produce identical results for the same valid input.
+
+In the sequential version, invalid measurement rows are reported to `stderr` with the corresponding line number, and the program terminates with a non-zero exit code.

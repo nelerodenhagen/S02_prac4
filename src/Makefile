@@ -1,13 +1,10 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -O2 -std=gnu11
 PTHREAD = -pthread
-
 TARGETS = secuencial paralelo prodcons
-
 CATALOG = ../catalogo.csv
 SMALL = ../XVPCA_small.csv
 FULL = ../XVPCA.csv
-
 H = 2
 N = 100
 B = 4
@@ -16,14 +13,14 @@ B = 4
 
 all: $(TARGETS)
 
-secuencial: secuencial.c
-	$(CC) $(CFLAGS) secuencial.c -o secuencial
+common.o: common.c common.h
+	$(CC) $(CFLAGS) -c common.c -o $@
 
-paralelo: paralelo.c
-	$(CC) $(CFLAGS) $(PTHREAD) paralelo.c -o paralelo
+secuencial: secuencial.c common.o common.h
+	$(CC) $(CFLAGS) $< common.o -o $@
 
-prodcons: prodcons.c
-	$(CC) $(CFLAGS) $(PTHREAD) prodcons.c -o prodcons
+paralelo prodcons: %: %.c common.o common.h
+	$(CC) $(CFLAGS) $(PTHREAD) $< common.o -o $@
 
 debug:
 	$(MAKE) clean
@@ -31,23 +28,33 @@ debug:
 
 run: small
 
-small: all
-	./secuencial $(CATALOG) $(SMALL) > ../results_small.tsv
-	./paralelo $(CATALOG) $(SMALL) $(H) $(N) > ../results_paralelo_small.tsv
-	./prodcons $(CATALOG) $(SMALL) $(H) $(N) $(B) > ../results_prodcons_small.tsv
-
-full: all
-	./secuencial $(CATALOG) $(FULL) > ../results_full.tsv
-	./paralelo $(CATALOG) $(FULL) $(H) $(N) > ../results_paralelo_full.tsv
-	./prodcons $(CATALOG) $(FULL) $(H) $(N) $(B) > ../results_prodcons_full.tsv
+small full: all
+	./secuencial $(CATALOG) $(if $(filter small,$@),$(SMALL),$(FULL)) > ../results_$@.tsv
+	./paralelo $(CATALOG) $(if $(filter small,$@),$(SMALL),$(FULL)) $(H) $(N) > ../results_paralelo_$@.tsv
+	./prodcons $(CATALOG) $(if $(filter small,$@),$(SMALL),$(FULL)) $(H) $(N) $(B) > ../results_prodcons_$@.tsv
+	diff -u ../results_$@.tsv ../results_paralelo_$@.tsv
+	diff -u ../results_$@.tsv ../results_prodcons_$@.tsv
 
 pretty: secuencial
 	./secuencial $(CATALOG) $(SMALL) | column -t -s "$$(printf '\t')"
 
 test: all
-	./secuencial tests/catalogo_test.csv tests/valid.csv
-	./paralelo tests/catalogo_test.csv tests/valid.csv $(H) $(N)
-	./prodcons tests/catalogo_test.csv tests/valid.csv $(H) $(N) $(B)
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	for data in tests/valid.csv tests/empty.csv; do \
+	  ./secuencial tests/catalogo_test.csv "$$data" > "$$tmp/ref"; \
+	  ./paralelo tests/catalogo_test.csv "$$data" $(H) $(N) > "$$tmp/par"; \
+	  ./prodcons tests/catalogo_test.csv "$$data" $(H) $(N) $(B) > "$$tmp/pc"; \
+	  diff -u "$$tmp/ref" "$$tmp/par"; diff -u "$$tmp/ref" "$$tmp/pc"; \
+	  echo "PASS: $$data (matching outputs)"; \
+	done; \
+	for data in tests/invalid*.csv; do \
+	  test -f "$$data" || continue; \
+	  if ./secuencial tests/catalogo_test.csv "$$data" > "$$tmp/out" 2> "$$tmp/err"; then \
+	    echo "Unexpected success: $$data"; exit 1; \
+	  fi; \
+	  test ! -s "$$tmp/out"; grep -Eq 'Invalid data at line [0-9]+' "$$tmp/err"; \
+	  echo "PASS: $$data (rejected)"; \
+	done
 
 clean:
 	rm -f $(TARGETS) *.o

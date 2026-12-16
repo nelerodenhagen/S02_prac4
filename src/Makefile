@@ -58,3 +58,11 @@ test: all
 
 clean:
 	rm -f $(TARGETS) *.o
+
+.PHONY: check verify
+check: test
+	python3 tests/check.py
+
+verify: small full
+	python3 tests/check.py "$(SMALL)" ../results_small.tsv
+	python3 tests/check.py "$(FULL)" ../results_full.tsv
